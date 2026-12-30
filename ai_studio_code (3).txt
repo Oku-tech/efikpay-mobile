@@ -1,0 +1,38 @@
+efikpay-platform/
+├── efikpay-api/                  # Node.js + TypeScript + Express + Prisma (PostgreSQL)
+│   ├── prisma/
+│   │   └── schema.prisma
+│   ├── src/
+│   │   ├── adapters/
+│   │   │   └── paymentPartner.ts # Swappable licensed PSP / Bank API adapter
+│   │   ├── middleware/
+│   │   │   └── auth.ts           # JWT auth + PIN verification
+│   │   ├── services/
+│   │   │   └── ledgerService.ts  # Atomic transfers, idempotency, webhooks
+│   │   ├── routes/
+│   │   │   ├── auth.ts
+│   │   │   ├── wallet.ts
+│   │   │   ├── merchant.ts
+│   │   │   └── webhooks.ts
+│   │   └── server.ts
+│   ├── .env.example
+│   └── package.json
+└── efikpay-mobile/               # React Native (Expo + TypeScript)
+    ├── src/
+    │   ├── theme/colors.ts
+    │   ├── utils/currency.ts
+    │   ├── services/api.ts
+    │   ├── context/AuthContext.tsx
+    │   ├── components/PinModal.tsx
+    │   └── screens/
+    │       ├── LoginScreen.tsx
+    │       ├── RegisterScreen.tsx
+    │       ├── HomeScreen.tsx
+    │       ├── TransferScreen.tsx
+    │       ├── BillsScreen.tsx
+    │       ├── MerchantScreen.tsx
+    │       ├── TransactionsScreen.tsx
+    │       └── ProfileKycScreen.tsx
+    ├── App.tsx
+    ├── app.json
+    └── package.json
