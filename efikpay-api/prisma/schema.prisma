@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum KycTier {
+  TIER_1
+  TIER_2
+  TIER_3
+}
+
+enum TxType {
+  CREDIT_INFLOW
+  DEBIT_TRANSFER
+  DEBIT_BILLS
+  MERCHANT_COLLECTION
+  FEE
+}
+
+enum TxStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REVERSED
+}
+
+enum AccountType {
+  PERSONAL
+  MERCHANT
+}
+
+model User {
+  id             String       @id @default(uuid())
+  firstName      String
+  lastName       String
+  email          String       @unique
+  phone          String       @unique
+  passwordHash   String
+  pinHash        String?
+  accountType    AccountType  @default(PERSONAL)
+  businessName   String?
+  kycTier        KycTier      @default(TIER_1)
+  bvnVerified    Boolean      @default(false)
+  ninVerified    Boolean      @default(false)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  wallet         Wallet?
+  transactions   Transaction[]
+  paymentLinks   PaymentLink[]
+  auditLogs      AuditLog[]
+}
+
+model Wallet {
+  id               String           @id @default(uuid())
+  userId           String           @unique
+  user             User             @relation(fields: [userId], references: [id])
+  currency         String           @default("NGN")
+  balanceKobo      BigInt           @default(0)
+  ledgerBalanceKobo BigInt          @default(0)
+  dailyLimitKobo   BigInt           @default(5000000) // NGN 50,000 Tier 1 default
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  virtualAccounts  VirtualAccount[]
+  ledgerEntries    LedgerEntry[]
+}
+
+model VirtualAccount {
+  id              String   @id @default(uuid())
+  walletId        String
+  wallet          Wallet   @relation(fields: [walletId], references: [id])
+  partnerName     String   // e.g., "Partner Bank (Licensed Institution)"
+  bankCode        String
+  accountNumber   String   @unique
+  accountName     String
+  partnerRef      String   @unique
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+}
+
+model Transaction {
+  id               String        @id @default(uuid())
+  reference        String        @unique
+  idempotencyKey   String?       @unique
+  userId           String
+  user             User          @relation(fields: [userId], references: [id])
+  type             TxType
+  status           TxStatus      @default(PENDING)
+  amountKobo       BigInt
+  feeKobo          BigInt        @default(0)
+  currency         String        @default("NGN")
+  narration        String
+  counterpartyName String?
+  counterpartyBank String?
+  counterpartyAcct String?
+  partnerRef       String?
+  metadata         Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  ledgerEntries    LedgerEntry[]
+
+  @@index([userId, createdAt])
+}
+
+model LedgerEntry {
+  id             String      @id @default(uuid())
+  transactionId  String
+  transaction    Transaction @relation(fields: [transactionId], references: [id])
+  walletId       String
+  wallet         Wallet      @relation(fields: [walletId], references: [id])
+  direction      String      // "DEBIT" | "CREDIT"
+  amountKobo     BigInt
+  balanceAfterKobo BigInt
+  createdAt      DateTime    @default(now())
+
+  @@index([walletId, createdAt])
+}
+
+model PaymentLink {
+  id          String   @id @default(uuid())
+  merchantId  String
+  merchant    User     @relation(fields: [merchantId], references: [id])
+  slug        String   @unique
+  title       String
+  amountKobo  BigInt?  // null = customer enters amount
+  isActive    Boolean  @default(true)
+  totalPaidKobo BigInt @default(0)
+  paymentsCount Int    @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  ipAddress String?
+  details   Json?
+  createdAt DateTime @default(now())
+}
