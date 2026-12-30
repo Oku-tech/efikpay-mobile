@@ -1,16 +1,13 @@
-// src/theme/colors.ts
-export const colors = {
-  primary: "#0B3B2E",      // Deep Nigerian Emerald
-  primaryLight: "#125C47",
-  accent: "#16A34A",
-  gold: "#D97706",
-  bg: "#F4F7F6",
-  card: "#FFFFFF",
-  text: "#0F172A",
-  muted: "#64748B",
-  border: "#E2E8F0",
-  danger: "#DC2626",
-  success: "#15803D",
-  warningBg: "#FEF3C7",
-  warningText: "#92400E"
-};
+// src/utils/currency.ts
+export function formatNairaFromKobo(koboStr: string | number | bigint): string {
+  const kobo = Number(koboStr || 0);
+  const naira = kobo / 100;
+  return `₦${naira.toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
+}
+
+export function createIdempotencyKey(): string {
+  return `efk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
