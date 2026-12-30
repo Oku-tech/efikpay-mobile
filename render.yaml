@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: efikpay-api
+    runtime: node
+    rootDir: efikpay-api
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PARTNER_WEBHOOK_SECRET
+        generateValue: true
+
+  - type: web
+    name: efikpay-mobile
+    runtime: static
+    rootDir: efikpay-mobile
+    buildCommand: npm install && npm run build:web
+    staticPublishPath: dist
+    envVars:
+      - key: EXPO_PUBLIC_API_URL
+        value: https://efikpay-api.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

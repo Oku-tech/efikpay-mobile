@@ -33,6 +33,14 @@ app.get("/health", (_req, res) => {
   });
 });
 
+app.get("/", (_req, res) => {
+  res.json({
+    service: "EFIKPAY VENTURES API",
+    status: "operational",
+    health: "/health"
+  });
+});
+
 app.use("/api/auth", authRoutes);
 app.use("/api/wallet", walletRoutes);
 app.use("/api/merchant", merchantRoutes);
