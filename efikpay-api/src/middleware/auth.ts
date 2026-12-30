@@ -2,9 +2,9 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
+import { JWT_SECRET } from "../runtimeConfig";
 
 const prisma = new PrismaClient();
-const JWT_SECRET = process.env.JWT_SECRET || "dev_efikpay_change_in_production";
 
 export interface AuthRequest extends Request {
   user?: {

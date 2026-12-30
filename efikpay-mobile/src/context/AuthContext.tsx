@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import * as SecureStore from "expo-secure-store";
 import { api } from "../services/api";
+import { storage } from "../utils/storage";
 
 interface AuthContextType {
   token: string | null;
@@ -29,7 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     (async () => {
-      const stored = await SecureStore.getItemAsync("efikpay_token");
+      const stored = await storage.getItem("efikpay_token");
       if (stored) {
         setToken(stored);
         await refreshDashboard();
@@ -39,13 +39,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signIn = async (newToken: string) => {
-    await SecureStore.setItemAsync("efikpay_token", newToken);
+    await storage.setItem("efikpay_token", newToken);
     setToken(newToken);
     await refreshDashboard();
   };
 
   const signOut = async () => {
-    await SecureStore.deleteItemAsync("efikpay_token");
+    await storage.deleteItem("efikpay_token");
     setToken(null);
     setDashboard(null);
   };

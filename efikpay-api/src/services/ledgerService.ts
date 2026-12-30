@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { PrismaClient, TxType } from "@prisma/client";
-import { paymentPartner } from "../adapters/paymentPartner";
+import { assertPaymentPartnerAvailable, paymentPartner } from "../adapters/paymentPartner";
 
 const prisma = new PrismaClient();
 
@@ -20,16 +20,28 @@ export async function executeBankTransfer(params: {
   amountKobo: bigint;
   narration: string;
 }) {
+  assertPaymentPartnerAvailable();
   if (params.amountKobo < 10000n) {
     throw new Error("Minimum transfer amount is ₦100.00");
   }
 
   // Idempotency check
   const existing = await prisma.transaction.findUnique({
-    where: { idempotencyKey: params.idempotencyKey }
+    where: { userId_idempotencyKey: { userId: params.userId, idempotencyKey: params.idempotencyKey } }
   });
   if (existing) {
-    return existing;
+    const narration = params.narration || `Transfer to ${params.accountName}`;
+    if (
+      existing.type === TxType.DEBIT_TRANSFER &&
+      existing.amountKobo === params.amountKobo &&
+      existing.counterpartyName === params.accountName &&
+      existing.counterpartyBank === params.bankName &&
+      existing.counterpartyAcct === params.accountNumber &&
+      existing.narration === narration
+    ) {
+      return existing;
+    }
+    throw new Error("Idempotency key was already used with different transaction details");
   }
 
   const feeKobo = TRANSFER_FEE_KOBO;
@@ -149,14 +161,26 @@ export async function executeBillPayment(params: {
   customerId: string;
   amountKobo: bigint;
 }) {
+  assertPaymentPartnerAvailable();
   if (params.amountKobo < 5000n) {
     throw new Error("Minimum bill amount is ₦50.00");
   }
 
   const existing = await prisma.transaction.findUnique({
-    where: { idempotencyKey: params.idempotencyKey }
+    where: { userId_idempotencyKey: { userId: params.userId, idempotencyKey: params.idempotencyKey } }
   });
-  if (existing) return existing;
+  if (existing) {
+    if (
+      existing.type === TxType.DEBIT_BILLS &&
+      existing.amountKobo === params.amountKobo &&
+      existing.counterpartyName === params.provider &&
+      existing.counterpartyAcct === params.customerId &&
+      existing.narration === `${params.provider} ${params.category} (${params.customerId})`
+    ) {
+      return existing;
+    }
+    throw new Error("Idempotency key was already used with different transaction details");
+  }
 
   const reference = generateReference("EFK-BIL");
 
@@ -224,6 +248,11 @@ export async function creditVirtualAccountInflow(params: {
   senderBank: string;
   narration: string;
 }) {
+  assertPaymentPartnerAvailable();
+  if (params.amountKobo <= 0n) {
+    throw new Error("Inflow amount must be greater than zero");
+  }
+
   const existing = await prisma.transaction.findFirst({
     where: { partnerRef: params.partnerRef }
   });

@@ -3,9 +3,26 @@ import { PrismaClient } from "@prisma/client";
 import { requireAuth, requireTransactionPin, AuthRequest } from "../middleware/auth";
 import { paymentPartner } from "../adapters/paymentPartner";
 import { executeBankTransfer, executeBillPayment, creditVirtualAccountInflow } from "../services/ledgerService";
+import { z } from "zod";
 
 const router = Router();
 const prisma = new PrismaClient();
+const transferSchema = z.object({
+  idempotencyKey: z.string().min(1).max(128),
+  bankCode: z.string().min(1).max(20),
+  bankName: z.string().min(1).max(100),
+  accountNumber: z.string().regex(/^\d{10}$/),
+  accountName: z.string().min(1).max(150),
+  amountNaira: z.number().finite().positive().max(10000000),
+  narration: z.string().max(140).optional()
+});
+const billSchema = z.object({
+  idempotencyKey: z.string().min(1).max(128),
+  category: z.enum(["AIRTIME", "DATA", "ELECTRICITY", "CABLE"]),
+  provider: z.string().min(1).max(100),
+  customerId: z.string().min(1).max(100),
+  amountNaira: z.number().finite().positive().max(10000000)
+});
 
 router.get("/dashboard", requireAuth, async (req: AuthRequest, res) => {
   const user = await prisma.user.findUnique({
@@ -28,17 +45,17 @@ router.get("/dashboard", requireAuth, async (req: AuthRequest, res) => {
       email: user.email,
       accountType: user.accountType,
       businessName: user.businessName,
-      kycTier: user.kycTier,
-      bvnVerified: user.bvnVerified,
-      ninVerified: user.ninVerified
+      kycTier: process.env.NODE_ENV === "production" ? "TIER_1" : user.kycTier,
+      bvnVerified: process.env.NODE_ENV === "production" ? false : user.bvnVerified,
+      ninVerified: process.env.NODE_ENV === "production" ? false : user.ninVerified
     },
     wallet: {
       currency: user.wallet.currency,
-      balanceKobo: user.wallet.balanceKobo.toString(),
+      balanceKobo: process.env.NODE_ENV === "production" ? "0" : user.wallet.balanceKobo.toString(),
       dailyLimitKobo: user.wallet.dailyLimitKobo.toString(),
-      virtualAccounts: user.wallet.virtualAccounts
+      virtualAccounts: process.env.NODE_ENV === "production" ? [] : user.wallet.virtualAccounts
     },
-    transactions: user.transactions.map((t) => ({
+    transactions: (process.env.NODE_ENV === "production" ? [] : user.transactions).map((t) => ({
       ...t,
       amountKobo: t.amountKobo.toString(),
       feeKobo: t.feeKobo.toString()
@@ -47,8 +64,13 @@ router.get("/dashboard", requireAuth, async (req: AuthRequest, res) => {
 });
 
 router.get("/banks", requireAuth, async (_req, res) => {
-  const banks = await paymentPartner.getSupportedBanks();
-  return res.json({ banks });
+  try {
+    const banks = await paymentPartner.getSupportedBanks();
+    return res.json({ banks });
+  } catch (err: any) {
+    const status = err.name === "PartnerUnavailableError" ? 503 : 502;
+    return res.status(status).json({ error: err.message || "Bank list unavailable" });
+  }
 });
 
 router.post("/name-enquiry", requireAuth, async (req, res) => {
@@ -57,18 +79,17 @@ router.post("/name-enquiry", requireAuth, async (req, res) => {
     const result = await paymentPartner.resolveAccountName(bankCode, accountNumber);
     return res.json(result);
   } catch (err: any) {
-    return res.status(400).json({ error: err.message });
+    const status = err.name === "PartnerUnavailableError" ? 503 : 400;
+    return res.status(status).json({ error: err.message });
   }
 });
 
 router.post("/transfer", requireAuth, requireTransactionPin, async (req: AuthRequest, res) => {
   try {
-    const { idempotencyKey, bankCode, bankName, accountNumber, accountName, amountNaira, narration } = req.body;
-    if (!idempotencyKey) {
-      return res.status(400).json({ error: "idempotencyKey is required" });
-    }
+    const { idempotencyKey, bankCode, bankName, accountNumber, accountName, amountNaira, narration } =
+      transferSchema.parse(req.body);
 
-    const amountKobo = BigInt(Math.round(Number(amountNaira) * 100));
+    const amountKobo = BigInt(Math.round(amountNaira * 100));
     const tx = await executeBankTransfer({
       userId: req.user!.id,
       idempotencyKey,
@@ -77,7 +98,7 @@ router.post("/transfer", requireAuth, requireTransactionPin, async (req: AuthReq
       accountNumber,
       accountName,
       amountKobo,
-      narration
+      narration: narration || ""
     });
 
     return res.json({
@@ -88,14 +109,15 @@ router.post("/transfer", requireAuth, requireTransactionPin, async (req: AuthReq
       }
     });
   } catch (err: any) {
-    return res.status(400).json({ error: err.message });
+    const status = err.name === "PartnerUnavailableError" ? 503 : 400;
+    return res.status(status).json({ error: err.message });
   }
 });
 
 router.post("/bills", requireAuth, requireTransactionPin, async (req: AuthRequest, res) => {
   try {
-    const { idempotencyKey, category, provider, customerId, amountNaira } = req.body;
-    const amountKobo = BigInt(Math.round(Number(amountNaira) * 100));
+    const { idempotencyKey, category, provider, customerId, amountNaira } = billSchema.parse(req.body);
+    const amountKobo = BigInt(Math.round(amountNaira * 100));
 
     const tx = await executeBillPayment({
       userId: req.user!.id,
@@ -114,7 +136,8 @@ router.post("/bills", requireAuth, requireTransactionPin, async (req: AuthReques
       }
     });
   } catch (err: any) {
-    return res.status(400).json({ error: err.message });
+    const status = err.name === "PartnerUnavailableError" ? 503 : 400;
+    return res.status(status).json({ error: err.message });
   }
 });
 

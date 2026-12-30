@@ -4,7 +4,7 @@ services:
     runtime: node
     rootDir: efikpay-api
     buildCommand: npm ci --include=dev && npm run build && test -f dist/server.js
-    startCommand: npm start
+    startCommand: npm run prisma:migrate:deploy && npm start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -20,7 +20,7 @@ services:
     name: efikpay-mobile
     runtime: static
     rootDir: efikpay-mobile
-    buildCommand: npm install && npm run build:web
+    buildCommand: npm ci && npm run build:web
     staticPublishPath: dist
     envVars:
       - key: EXPO_PUBLIC_API_URL

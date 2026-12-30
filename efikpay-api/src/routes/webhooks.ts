@@ -1,23 +1,22 @@
-import { Router } from "express";
+import { Request, Router } from "express";
 import crypto from "crypto";
 import { creditVirtualAccountInflow } from "../services/ledgerService";
+import { assertPaymentPartnerAvailable } from "../adapters/paymentPartner";
+import { PARTNER_WEBHOOK_SECRET } from "../runtimeConfig";
 
 const router = Router();
 
-/**
- * Receives Virtual Account Settlement notifications from the licensed PSP / Bank Partner.
- * Verifies HMAC-SHA512 signature before crediting any wallet.
- */
-router.post("/partner-settlement", async (req, res) => {
-  const secret = process.env.PARTNER_WEBHOOK_SECRET || "dev_webhook_secret";
-  const signature = req.headers["x-partner-signature"] as string | undefined;
+router.post("/partner-settlement", async (req: Request & { rawBody?: Buffer }, res) => {
+  try {
+    assertPaymentPartnerAvailable();
+  } catch (err: any) {
+    return res.status(503).json({ error: err.message });
+  }
 
-  const computed = crypto
-    .createHmac("sha512", secret)
-    .update(JSON.stringify(req.body))
-    .digest("hex");
-
-  if (!signature || signature !== computed) {
+  const signature = req.headers["x-partner-signature"];
+  const supplied = typeof signature === "string" ? Buffer.from(signature, "hex") : Buffer.alloc(0);
+  const computed = crypto.createHmac("sha512", PARTNER_WEBHOOK_SECRET).update(req.rawBody || Buffer.alloc(0)).digest();
+  if (supplied.length !== computed.length || !crypto.timingSafeEqual(supplied, computed)) {
     return res.status(401).json({ error: "Invalid webhook signature" });
   }
 

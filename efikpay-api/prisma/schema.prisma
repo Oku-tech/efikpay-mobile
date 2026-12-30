@@ -87,7 +87,7 @@ model VirtualAccount {
 model Transaction {
   id               String        @id @default(uuid())
   reference        String        @unique
-  idempotencyKey   String?       @unique
+  idempotencyKey   String?
   userId           String
   user             User          @relation(fields: [userId], references: [id])
   type             TxType
@@ -107,6 +107,7 @@ model Transaction {
   ledgerEntries    LedgerEntry[]
 
   @@index([userId, createdAt])
+  @@unique([userId, idempotencyKey])
 }
 
 model LedgerEntry {

@@ -1,12 +1,28 @@
 import crypto from "crypto";
 
+export class PartnerUnavailableError extends Error {
+  constructor() {
+    super("Payment services are unavailable until a licensed partner is configured");
+    this.name = "PartnerUnavailableError";
+  }
+}
+
+export function assertPaymentPartnerAvailable() {
+  if (process.env.NODE_ENV === "production") {
+    throw new PartnerUnavailableError();
+  }
+}
+
 export interface PartnerTransferResult {
   status: "PENDING" | "SUCCESS" | "FAILED";
   partnerRef: string;
 }
 
 export const paymentPartner = {
+  assertAvailable: assertPaymentPartnerAvailable,
+
   async getSupportedBanks() {
+    assertPaymentPartnerAvailable();
     return [
       { code: "999", name: "EFIKPAY Sandbox Bank" },
       { code: "058", name: "Guaranty Trust Bank" },
@@ -15,6 +31,7 @@ export const paymentPartner = {
   },
 
   async resolveAccountName(bankCode: string, accountNumber: string) {
+    assertPaymentPartnerAvailable();
     if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
       throw new Error("Invalid bank or account number");
     }
@@ -31,6 +48,7 @@ export const paymentPartner = {
     lastName: string;
     email: string;
   }) {
+    assertPaymentPartnerAvailable();
     return {
       partnerName: "EFIKPAY Sandbox",
       bankCode: "999",
@@ -48,6 +66,7 @@ export const paymentPartner = {
     amountKobo: bigint;
     narration?: string;
   }): Promise<PartnerTransferResult> {
+    assertPaymentPartnerAvailable();
     return {
       status: "SUCCESS",
       partnerRef: `TRF-${params.reference}`
@@ -61,6 +80,7 @@ export const paymentPartner = {
     customerId: string;
     amountKobo: bigint;
   }): Promise<PartnerTransferResult> {
+    assertPaymentPartnerAvailable();
     return {
       status: "SUCCESS",
       partnerRef: `BILL-${params.reference}`

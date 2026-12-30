@@ -84,14 +84,18 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         <ActionBtn icon="send" label="Transfer" onPress={() => navigation.navigate("Transfer")} />
         <ActionBtn icon="receipt" label="Pay Bills" onPress={() => navigation.navigate("Bills")} />
         <ActionBtn icon="storefront" label="Merchant" onPress={() => navigation.navigate("Merchant")} />
-        <ActionBtn icon="add-circle" label="Fund (Demo)" onPress={handleSandboxDeposit} />
+        {process.env.NODE_ENV !== "production" && (
+          <ActionBtn icon="add-circle" label="Fund (Demo)" onPress={handleSandboxDeposit} />
+        )}
       </View>
 
       {/* Regulatory & Partner Transparency Notice */}
       <View style={styles.notice}>
         <Ionicons name="shield-checkmark-outline" size={18} color={colors.warningText} />
         <Text style={styles.noticeText}>
-          EFIKPAY VENTURES platform infrastructure. Payment processing & virtual accounts operate in integration with licensed financial institution partners.
+          {process.env.NODE_ENV === "production"
+            ? "Payment services are unavailable until a licensed financial institution partner is configured. Do not use this app to move real funds."
+            : "Sandbox only: payment rails and virtual accounts are simulated. No real funds are moved."}
         </Text>
       </View>
 

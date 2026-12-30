@@ -3,11 +3,18 @@ import { Router } from "express";
 import crypto from "crypto";
 import { PrismaClient } from "@prisma/client";
 import { requireAuth, AuthRequest } from "../middleware/auth";
+import { paymentPartner } from "../adapters/paymentPartner";
 
 const router = Router();
 const prisma = new PrismaClient();
 
 router.get("/links", requireAuth, async (req: AuthRequest, res) => {
+  try {
+    paymentPartner.assertAvailable();
+  } catch (err: any) {
+    return res.status(503).json({ error: err.message });
+  }
+
   const links = await prisma.paymentLink.findMany({
     where: { merchantId: req.user!.id },
     orderBy: { createdAt: "desc" }
@@ -23,6 +30,12 @@ router.get("/links", requireAuth, async (req: AuthRequest, res) => {
 });
 
 router.post("/links", requireAuth, async (req: AuthRequest, res) => {
+  try {
+    paymentPartner.assertAvailable();
+  } catch (err: any) {
+    return res.status(503).json({ error: err.message });
+  }
+
   const { title, amountNaira } = req.body;
   if (!title) return res.status(400).json({ error: "Title is required" });
 
