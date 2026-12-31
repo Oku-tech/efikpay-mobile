@@ -15,6 +15,14 @@ services:
         generateValue: true
       - key: PARTNER_WEBHOOK_SECRET
         generateValue: true
+      - key: SQUAD_BASE_URL
+        value: https://api-d.squadco.com
+      - key: SQUAD_SECRET_KEY
+        sync: false
+      - key: SQUAD_MERCHANT_ID
+        sync: false
+      - key: SQUAD_BENEFICIARY_ACCOUNT
+        sync: false
 
   - type: web
     name: efikpay-mobile

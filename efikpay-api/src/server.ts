@@ -13,6 +13,9 @@ import webhookRoutes from "./routes/webhooks";
 const app = express();
 const prisma = new PrismaClient();
 
+// Required behind Render's reverse proxy so client IPs and rate limits work accurately
+app.set("trust proxy", 1);
+
 app.use(helmet());
 app.use(cors());
 app.use(express.json({
@@ -28,7 +31,8 @@ app.use(
     windowMs: 60 * 1000,
     max: 120,
     standardHeaders: true,
-    legacyHeaders: false
+    legacyHeaders: false,
+    skip: (req) => req.path.startsWith("/webhooks/squad")
   })
 );
 
@@ -43,20 +47,40 @@ app.get("/health", async (_req, res) => {
     });
   }
 
+  const { getPaymentRailMode } = await import("./adapters/paymentPartner");
+  const { getSquadBaseUrl } = await import("./adapters/squad");
+  const paymentRail = getPaymentRailMode();
+  const hasSecretKey = Boolean(process.env.SQUAD_SECRET_KEY?.trim());
+  const hasMerchantId = Boolean(process.env.SQUAD_MERCHANT_ID?.trim());
+  const hasBeneficiaryAccount = Boolean(process.env.SQUAD_BENEFICIARY_ACCOUNT?.trim());
+
   return res.json({
     service: "EFIKPAY VENTURES API",
     status: "running",
     database: "connected",
     mode: process.env.NODE_ENV || "development",
-    paymentRail: process.env.NODE_ENV === "production" ? "not_configured" : "sandbox"
+    paymentRail,
+    squad: {
+      baseUrl: getSquadBaseUrl(),
+      secretKeyConfigured: hasSecretKey,
+      merchantIdConfigured: hasMerchantId,
+      beneficiaryAccountConfigured: hasBeneficiaryAccount
+    },
+    capabilities: {
+      virtualAccounts: paymentRail !== "not_configured" && (!hasSecretKey || hasBeneficiaryAccount),
+      transfers: paymentRail !== "not_configured" && (!hasSecretKey || hasMerchantId),
+      bills: paymentRail !== "not_configured",
+      betting: paymentRail !== "not_configured"
+    }
   });
 });
 
-app.get("/", (_req, res) => {
+app.get("/", async (_req, res) => {
+  const { getPaymentRailMode } = await import("./adapters/paymentPartner");
   res.json({
     service: "EFIKPAY VENTURES API",
     status: "running",
-    paymentRail: process.env.NODE_ENV === "production" ? "not_configured" : "sandbox",
+    paymentRail: getPaymentRailMode(),
     health: "/health"
   });
 });
@@ -65,6 +89,11 @@ app.use("/api/auth", authRoutes);
 app.use("/api/wallet", walletRoutes);
 app.use("/api/merchant", merchantRoutes);
 app.use("/api/webhooks", webhookRoutes);
+
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("Unhandled API error:", err?.message || err);
+  res.status(err?.status || 500).json({ error: err?.message || "Internal server error" });
+});
 
 const PORT = Number(process.env.PORT || 4000);
 app.listen(PORT, () => {

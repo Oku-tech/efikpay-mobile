@@ -16,6 +16,8 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const wallet = dashboard?.wallet;
   const va = wallet?.virtualAccounts?.[0];
   const txs = dashboard?.transactions || [];
+  const paymentRail = dashboard?.paymentRail || "not_configured";
+  const heldKobo = Number(wallet?.heldBalanceKobo || 0);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -33,11 +35,40 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     try {
       await api.simulateInflow(10000);
       await refreshDashboard();
-      Alert.alert("Inflow Received", "₦10,000.00 credited via partner virtual account rail.");
+      Alert.alert("Inflow Received", "₦10,000.00 credited via sandbox virtual account rail.");
     } catch (err: any) {
       Alert.alert("Error", err.message);
     }
   };
+
+  const railNotice =
+    paymentRail === "live"
+      ? {
+          icon: "shield-checkmark" as const,
+          bg: "#DCFCE7",
+          color: colors.success,
+          text: "Live Wallet Active • Powered by Squad (GTCO) for real transfers, bills & betting."
+        }
+      : paymentRail === "squad_sandbox"
+      ? {
+          icon: "flask-outline" as const,
+          bg: colors.warningBg,
+          color: colors.warningText,
+          text: "Squad Sandbox Mode: connected to Squad test API. Switch to live keys before accepting real funds."
+        }
+      : paymentRail === "sandbox"
+      ? {
+          icon: "flask-outline" as const,
+          bg: colors.warningBg,
+          color: colors.warningText,
+          text: "Local Sandbox: payment rails are simulated until Squad credentials are configured."
+        }
+      : {
+          icon: "alert-circle-outline" as const,
+          bg: colors.warningBg,
+          color: colors.warningText,
+          text: "Awaiting Squad API credentials on the server to enable virtual accounts, transfers, bills & betting."
+        };
 
   return (
     <ScrollView
@@ -48,7 +79,7 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         <View>
           <Text style={styles.greeting}>Hello, {user?.firstName || "User"}</Text>
           <Text style={styles.tierBadge}>
-            {user?.accountType} • {user?.kycTier?.replace("_", " ")}
+            {user?.accountType || "PERSONAL"} • {(user?.kycTier || "TIER_1").replace("_", " ")}
           </Text>
         </View>
         <TouchableOpacity onPress={() => navigation.navigate("Profile")}>
@@ -68,13 +99,28 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           {hideBalance ? "₦ ••••••••" : formatNairaFromKobo(wallet?.balanceKobo || "0")}
         </Text>
 
-        {va && (
+        {heldKobo > 0 && (
+          <View style={styles.heldRow}>
+            <Ionicons name="time-outline" size={14} color="#FDE68A" />
+            <Text style={styles.heldText}>
+              Pending Review / Held: {hideBalance ? "••••" : formatNairaFromKobo(heldKobo)}
+            </Text>
+          </View>
+        )}
+
+        {va ? (
           <TouchableOpacity style={styles.vaBox} onPress={copyAccount}>
-            <View>
-              <Text style={styles.vaBank}>{va.partnerName}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.vaBank}>{va.partnerName} • Tap to copy</Text>
               <Text style={styles.vaNum}>{va.accountNumber} • {va.accountName}</Text>
             </View>
             <Ionicons name="copy-outline" size={18} color="#fff" />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={styles.activateVaBtn} onPress={() => navigation.navigate("Profile")}>
+            <Ionicons name="card-outline" size={18} color="#fff" />
+            <Text style={styles.activateVaText}>Activate Real Bank Account to Receive Funds</Text>
+            <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
           </TouchableOpacity>
         )}
       </View>
@@ -82,21 +128,30 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       {/* Quick Actions */}
       <View style={styles.actionsRow}>
         <ActionBtn icon="send" label="Transfer" onPress={() => navigation.navigate("Transfer")} />
-        <ActionBtn icon="receipt" label="Pay Bills" onPress={() => navigation.navigate("Bills")} />
+        <ActionBtn
+          icon="receipt"
+          label="Pay Bills"
+          onPress={() => navigation.navigate("Bills", { initialCategory: "AIRTIME" })}
+        />
+        <ActionBtn
+          icon="football"
+          label="Betting"
+          onPress={() => navigation.navigate("Bills", { initialCategory: "BETTING" })}
+        />
         <ActionBtn icon="storefront" label="Merchant" onPress={() => navigation.navigate("Merchant")} />
-        {process.env.NODE_ENV !== "production" && (
-          <ActionBtn icon="add-circle" label="Fund (Demo)" onPress={handleSandboxDeposit} />
-        )}
       </View>
 
-      {/* Regulatory & Partner Transparency Notice */}
-      <View style={styles.notice}>
-        <Ionicons name="shield-checkmark-outline" size={18} color={colors.warningText} />
-        <Text style={styles.noticeText}>
-          {process.env.NODE_ENV === "production"
-            ? "Payment services are unavailable until a licensed financial institution partner is configured. Do not use this app to move real funds."
-            : "Sandbox only: payment rails and virtual accounts are simulated. No real funds are moved."}
-        </Text>
+      {paymentRail === "sandbox" && (
+        <TouchableOpacity style={styles.demoBtn} onPress={handleSandboxDeposit}>
+          <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+          <Text style={styles.demoBtnText}>Fund Wallet (Local Sandbox Demo: +₦10,000)</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Rail Status Banner */}
+      <View style={[styles.notice, { backgroundColor: railNotice.bg }]}>
+        <Ionicons name={railNotice.icon} size={18} color={railNotice.color} />
+        <Text style={[styles.noticeText, { color: railNotice.color }]}>{railNotice.text}</Text>
       </View>
 
       {/* Recent Transactions */}
@@ -112,16 +167,28 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       ) : (
         txs.slice(0, 5).map((t: any) => {
           const isCredit = t.type === "CREDIT_INFLOW" || t.type === "MERCHANT_COLLECTION";
+          const statusColor =
+            t.status === "SUCCESS"
+              ? colors.success
+              : t.status === "REVERSED" || t.status === "FAILED"
+              ? colors.danger
+              : "#B45309";
           return (
-            <View key={t.id} style={styles.txRow}>
+            <TouchableOpacity
+              key={t.id}
+              style={styles.txRow}
+              onPress={() => navigation.navigate("Transactions")}
+            >
               <View style={{ flex: 1 }}>
                 <Text style={styles.txTitle}>{t.narration}</Text>
-                <Text style={styles.txSub}>{t.reference} • {t.status}</Text>
+                <Text style={styles.txSub}>
+                  {t.reference} • <Text style={{ color: statusColor, fontWeight: "700" }}>{t.status}</Text>
+                </Text>
               </View>
               <Text style={[styles.txAmt, { color: isCredit ? colors.success : colors.danger }]}>
                 {isCredit ? "+" : "-"}{formatNairaFromKobo(t.amountKobo)}
               </Text>
-            </View>
+            </TouchableOpacity>
           );
         })
       )}
@@ -147,6 +214,8 @@ const styles = StyleSheet.create({
   balTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   balLabel: { color: "#CBD5E1", fontSize: 13 },
   balance: { color: "#fff", fontSize: 30, fontWeight: "800", marginVertical: 10 },
+  heldRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
+  heldText: { color: "#FDE68A", fontSize: 12, fontWeight: "600" },
   vaBox: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -158,7 +227,17 @@ const styles = StyleSheet.create({
   },
   vaBank: { color: "#E2E8F0", fontSize: 11 },
   vaNum: { color: "#fff", fontWeight: "700", fontSize: 13, marginTop: 2 },
-  actionsRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 18 },
+  activateVaBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    padding: 12,
+    borderRadius: 12,
+    marginTop: 6
+  },
+  activateVaText: { flex: 1, color: "#fff", fontWeight: "600", fontSize: 12 },
+  actionsRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 14 },
   actionBtn: { alignItems: "center", width: "23%" },
   actionIcon: {
     backgroundColor: "#fff",
@@ -171,16 +250,26 @@ const styles = StyleSheet.create({
     borderColor: colors.border
   },
   actionLabel: { fontSize: 12, fontWeight: "600", color: colors.text, marginTop: 6 },
+  demoBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#E0E7FF",
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 14
+  },
+  demoBtnText: { color: colors.primary, fontWeight: "700", fontSize: 12 },
   notice: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: colors.warningBg,
     padding: 12,
     borderRadius: 12,
     marginBottom: 18,
     alignItems: "center"
   },
-  noticeText: { flex: 1, fontSize: 11, color: colors.warningText, lineHeight: 16 },
+  noticeText: { flex: 1, fontSize: 11, lineHeight: 16, fontWeight: "600" },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.text },
   seeAll: { color: colors.primary, fontWeight: "600", fontSize: 13 },

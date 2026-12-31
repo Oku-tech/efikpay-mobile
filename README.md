@@ -31,7 +31,11 @@ values of at least 32 characters before starting the API:
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | PostgreSQL connection URL used by Prisma |
 | `JWT_SECRET` | Yes | Secret used to sign authentication tokens |
-| `PARTNER_WEBHOOK_SECRET` | Yes | HMAC secret for settlement notifications |
+| `PARTNER_WEBHOOK_SECRET` | Yes | HMAC secret for local sandbox settlement notifications |
+| `SQUAD_BASE_URL` | For live/test Squad | `https://api-d.squadco.com` (live) or `https://sandbox-api-d.squadco.com` (sandbox) |
+| `SQUAD_SECRET_KEY` | For live/test Squad | Squad secret key (`sk_...` live or `sandbox_sk_...` test) |
+| `SQUAD_MERCHANT_ID` | For payouts | Squad Merchant ID used to prefix bank transfer references |
+| `SQUAD_BENEFICIARY_ACCOUNT` | For virtual accounts | 10-digit GTBank corporate settlement account number |
 | `PORT` | No | HTTP port; defaults to `4000` |
 
 Build and run:
@@ -42,14 +46,32 @@ npm run prisma:migrate:deploy
 npm start
 ```
 
-The health endpoint is available at `/health`.
+The health endpoint is available at `/health` and reports the active `paymentRail`
+mode (`live`, `squad_sandbox`, `sandbox`, or `not_configured`).
 
-The payment partner in this repository is a development-only simulator. In
-production, registration creates a zero-balance wallet without a virtual bank
-account. Account lookups, transfers, bill payments, and KYC remain unavailable
-until implementations for licensed payment and identity partners are
-configured. The API does not create demo balances or report simulated
-transactions as real.
+### Live Squad (GTCO) Wallet, Transfers, Bills & Betting
+
+When `SQUAD_SECRET_KEY`, `SQUAD_MERCHANT_ID`, and `SQUAD_BENEFICIARY_ACCOUNT` are
+configured, the API automatically enables:
+
+- **Receive funds**: BVN-verified dedicated GTBank virtual accounts via
+  `POST /api/wallet/virtual-account` and HMAC-SHA512 verified v2/v3 webhooks at
+  `POST /api/webhooks/squad`. Configure that URL in your Squad dashboard under
+  **Settings → API & Webhooks**.
+- **Send funds out**: NIP bank list, recipient account lookup, daily tier-limited
+  transfers with automatic reversal on definitive failure, and status requery for
+  pending transfers (`POST /api/wallet/transactions/:id/requery`).
+- **All bills & betting**: Airtime, live Data bundles, Electricity (prepaid &
+  postpaid meter lookup with prepaid token receipt), Cable TV (smartcard lookup
+  and live bouquets), and Betting wallet funding (BetKing account lookup and
+  instant deposit).
+
+Over-limit or partner-frozen real inflows are never discarded: they are recorded
+with status `HELD` in `Wallet.heldBalanceKobo` for compliance review.
+
+Without Squad keys, local development runs in `sandbox` mode and production stays
+fail-closed (`not_configured`, returning HTTP `503` on money-movement routes)
+while keeping account login and persisted wallet views accessible.
 
 ### Expo app
 

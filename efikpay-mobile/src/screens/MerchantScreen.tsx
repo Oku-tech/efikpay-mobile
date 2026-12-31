@@ -12,12 +12,16 @@ export const MerchantScreen: React.FC = () => {
   const [amount, setAmount] = useState("");
 
   const loadLinks = async () => {
-    const res = await api.getMerchantLinks();
-    setLinks(res.links);
+    try {
+      const res = await api.getMerchantLinks();
+      setLinks(res.links || []);
+    } catch (err: any) {
+      Alert.alert("Merchant Links Unavailable", err.message);
+    }
   };
 
   useEffect(() => {
-    loadLinks();
+    void loadLinks();
   }, []);
 
   const createLink = async () => {

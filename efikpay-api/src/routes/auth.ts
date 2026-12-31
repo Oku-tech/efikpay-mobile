@@ -98,7 +98,24 @@ router.post("/login", async (req, res) => {
 });
 
 router.post("/kyc/upgrade", requireAuth, async (req: AuthRequest, res) => {
-  return res.status(503).json({ error: "KYC verification is unavailable until a licensed verification partner is configured" });
+  try {
+    const { provisionUserVirtualAccount } = await import("../services/ledgerService");
+    const va = await provisionUserVirtualAccount({
+      userId: req.user!.id,
+      middleName: req.body?.middleName,
+      bvn: req.body?.bvn,
+      dob: req.body?.dob,
+      gender: req.body?.gender,
+      address: req.body?.address
+    });
+    return res.json({
+      verified: true,
+      virtualAccount: va
+    });
+  } catch (err: any) {
+    const status = err?.name === "PartnerUnavailableError" ? 503 : 400;
+    return res.status(status).json({ error: err?.message || "KYC verification failed" });
+  }
 });
 
 export default router;
