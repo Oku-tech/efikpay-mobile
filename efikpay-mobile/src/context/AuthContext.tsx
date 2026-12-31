@@ -32,16 +32,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const stored = await storage.getItem("efikpay_token");
       if (stored) {
         setToken(stored);
-        await refreshDashboard();
       }
       setLoading(false);
     })();
   }, []);
 
+  useEffect(() => {
+    if (token) {
+      void refreshDashboard();
+    } else {
+      setDashboard(null);
+    }
+  }, [token]);
+
   const signIn = async (newToken: string) => {
     await storage.setItem("efikpay_token", newToken);
     setToken(newToken);
-    await refreshDashboard();
   };
 
   const signOut = async () => {

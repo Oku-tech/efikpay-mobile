@@ -59,7 +59,7 @@ function RootNavigator() {
   }
 
   return (
-    <Stack.Navigator>
+    <Stack.Navigator key={token ? "authenticated" : "unauthenticated"}>
       {token ? (
         <>
           <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />

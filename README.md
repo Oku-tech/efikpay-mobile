@@ -45,10 +45,11 @@ npm start
 The health endpoint is available at `/health`.
 
 The payment partner in this repository is a development-only simulator. In
-production, registration, account lookups, transfers, bill payments, and KYC
-remain unavailable until implementations for licensed payment and identity
-partners are configured. The API does not create demo balances or report
-simulated transactions as real.
+production, registration creates a zero-balance wallet without a virtual bank
+account. Account lookups, transfers, bill payments, and KYC remain unavailable
+until implementations for licensed payment and identity partners are
+configured. The API does not create demo balances or report simulated
+transactions as real.
 
 ### Expo app
 
