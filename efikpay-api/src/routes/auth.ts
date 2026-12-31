@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { PrismaClient } from "@prisma/client";
-import { paymentPartner } from "../adapters/paymentPartner";
+import { walletNumber } from "../limits";
 import { requireAuth, AuthRequest } from "../middleware/auth";
 import { JWT_SECRET } from "../runtimeConfig";
 
@@ -23,8 +23,8 @@ const registerSchema = z.object({
 
 router.post("/register", async (req, res) => {
   try {
-    paymentPartner.assertAvailable();
     const data = registerSchema.parse(req.body);
+    data.phone = "0" + walletNumber(data.phone);
     const exists = await prisma.user.findFirst({
       where: { OR: [{ email: data.email.toLowerCase() }, { phone: data.phone }] }
     });
@@ -34,13 +34,6 @@ router.post("/register", async (req, res) => {
 
     const passwordHash = await bcrypt.hash(data.password, 12);
     const pinHash = await bcrypt.hash(data.pin, 12);
-
-    const vaDetails = await paymentPartner.provisionVirtualAccount({
-      userId: "pending",
-      firstName: data.firstName,
-      lastName: data.lastName,
-      email: data.email
-    });
 
     const user = await prisma.user.create({
       data: {
@@ -52,22 +45,7 @@ router.post("/register", async (req, res) => {
         pinHash,
         accountType: data.accountType,
         businessName: data.businessName,
-        wallet: {
-          create: {
-            virtualAccounts: {
-              create: {
-                partnerName: vaDetails.partnerName,
-                bankCode: vaDetails.bankCode,
-                accountNumber: vaDetails.accountNumber,
-                accountName: vaDetails.accountName,
-                partnerRef: vaDetails.partnerRef
-              }
-            }
-          }
-        }
-      },
-      include: {
-        wallet: { include: { virtualAccounts: true } }
+        wallet: { create: {} }
       }
     });
 

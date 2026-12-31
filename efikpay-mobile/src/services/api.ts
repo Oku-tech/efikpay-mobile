@@ -1,7 +1,7 @@
 // efikpay-mobile/src/services/api.ts
 import { storage } from "../utils/storage";
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://efikpay-api.onrender.com/api";
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://efikpay-api-7eg0.onrender.com/api";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await storage.getItem("efikpay_token");
