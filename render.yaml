@@ -4,7 +4,7 @@ services:
     runtime: node
     rootDir: efikpay-api
     buildCommand: npm ci --include=dev && npm run build && test -f dist/server.js
-    startCommand: npm run prisma:migrate:deploy && npm start
+    startCommand: node scripts/start.cjs
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -24,7 +24,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: EXPO_PUBLIC_API_URL
-        value: https://efikpay-api.onrender.com/api
+        value: https://efikpay-api-7eg0.onrender.com/api
     routes:
       - type: rewrite
         source: /*
